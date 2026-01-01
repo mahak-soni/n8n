@@ -1,0 +1,85 @@
+{
+  "name": "WhatsApp Automation Demo - BagaChat",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bagachat-whatsapp-inbound",
+        "responseMode": "onReceived"
+      },
+      "name": "BagaChat Webhook (Inbound)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const message = $json.message || $json.text || \"\";\nconst phone = $json.phone || $json.from || \"\";\nreturn [{ json: { message, phone } }];"
+      },
+      "name": "Parse Incoming WhatsApp",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "prompt": "You are a WhatsApp automation assistant for a business.\\nClassify the intent as SALES, SUPPORT, or GENERAL.\\nRespond ONLY in JSON: {\"intent\":\"SALES|SUPPORT|GENERAL\",\"reply\":\"short professional WhatsApp reply\"}.\\nUser message: {{$json[\"message\"]}}"
+      },
+      "name": "AI Intent Detection",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const ai = JSON.parse(items[0].json.choices[0].message.content);\nreturn [{ json: { ...items[0].json, intent: ai.intent, reply: ai.reply } }];"
+      },
+      "name": "Normalize AI Output",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://api.bagachat.com/v1/messages/send",
+        "jsonParameters": true,
+        "options": {},
+        "headerParametersJson": "{\n  \"Authorization\": \"Bearer BAGACHAT_API_KEY\",\n  \"Content-Type\": \"application/json\"\n}",
+        "bodyParametersJson": "{\n  \"phone\": \"={{$json.phone}}\",\n  \"message\": \"={{$json.reply}}\"\n}"
+      },
+      "name": "Send WhatsApp Message (BagaChat)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [1110, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{ json: { phone: $json.phone, intent: $json.intent, message: $json.message } }];"
+      },
+      "name": "Log WhatsApp Interaction (Demo)",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1340, 300]
+    }
+  ],
+  "connections": {
+    "BagaChat Webhook (Inbound)": {
+      "main": [[{ "node": "Parse Incoming WhatsApp", "type": "main", "index": 0 }]]
+    },
+    "Parse Incoming WhatsApp": {
+      "main": [[{ "node": "AI Intent Detection", "type": "main", "index": 0 }]]
+    },
+    "AI Intent Detection": {
+      "main": [[{ "node": "Normalize AI Output", "type": "main", "index": 0 }]]
+    },
+    "Normalize AI Output": {
+      "main": [[{ "node": "Send WhatsApp Message (BagaChat)", "type": "main", "index": 0 }]]
+    },
+    "Send WhatsApp Message (BagaChat)": {
+      "main": [[{ "node": "Log WhatsApp Interaction (Demo)", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false
+}

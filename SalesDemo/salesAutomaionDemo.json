@@ -1,0 +1,92 @@
+{
+  "name": "AI Sales Automation Demo",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "onReceived"
+      },
+      "name": "Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  const lead = item.json;\n  return {\n    json: {\n      name: lead.name || \"Unknown\",\n      email: lead.email || \"\",\n      company: lead.company || \"\",\n      message: lead.message || \"\",\n      source: \"Website\"\n    }\n  };\n});"
+      },
+      "name": "Parse Lead Data",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "prompt": "You are a sales qualification assistant.\\nClassify the lead intent as Hot, Warm, or Cold based on the message.\\nRespond ONLY in JSON: {\"score\":\"Hot|Warm|Cold\",\"reason\":\"short explanation\"}.\\nLead Message: {{$json[\"message\"]}}"
+      },
+      "name": "AI Lead Scoring",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const ai = JSON.parse(items[0].json.choices[0].message.content);\nreturn [{\n  json: {\n    ...items[0].json,\n    leadScore: ai.score,\n    scoreReason: ai.reason\n  }\n}];"
+      },
+      "name": "Normalize AI Output",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "resource": "lead",
+        "operation": "create",
+        "name": "={{$json.name}}",
+        "email": "={{$json.email}}",
+        "company": "={{$json.company}}",
+        "additionalFields": {
+          "description": "={{$json.message}}",
+          "leadSource": "Website",
+          "rating": "={{$json.leadScore}}"
+        }
+      },
+      "name": "Create Lead in CRM (Demo)",
+      "type": "n8n-nodes-base.crm",
+      "typeVersion": 1,
+      "position": [1110, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "sales@demo.com",
+        "toEmail": "sales@demo.com",
+        "subject": "New {{$json.leadScore}} Lead Received",
+        "text": "New lead received:\\nName: {{$json.name}}\\nCompany: {{$json.company}}\\nScore: {{$json.leadScore}}\\nReason: {{$json.scoreReason}}"
+      },
+      "name": "Notify Sales Team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 1,
+      "position": [1340, 300]
+    }
+  ],
+  "connections": {
+    "Lead Webhook": {
+      "main": [[{ "node": "Parse Lead Data", "type": "main", "index": 0 }]]
+    },
+    "Parse Lead Data": {
+      "main": [[{ "node": "AI Lead Scoring", "type": "main", "index": 0 }]]
+    },
+    "AI Lead Scoring": {
+      "main": [[{ "node": "Normalize AI Output", "type": "main", "index": 0 }]]
+    },
+    "Normalize AI Output": {
+      "main": [[{ "node": "Create Lead in CRM (Demo)", "type": "main", "index": 0 }]]
+    },
+    "Create Lead in CRM (Demo)": {
+      "main": [[{ "node": "Notify Sales Team", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false
+}

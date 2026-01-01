@@ -1,0 +1,89 @@
+{
+  "name": "Voice AI Calling Agent - ElevenLabs Demo",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "voice-ai-call",
+        "responseMode": "onReceived"
+      },
+      "name": "Call Trigger Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const phone = $json.phone || \"\";\nconst name = $json.name || \"Customer\";\nconst purpose = $json.purpose || \"general inquiry\";\nreturn [{ json: { phone, name, purpose } }];"
+      },
+      "name": "Parse Call Details",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "prompt": "You are a professional voice AI calling agent.\\nGenerate a short, natural phone call script greeting the user by name and explaining the purpose clearly.\\nKeep it under 3 sentences.\\nReturn ONLY plain text.\\nName: {{$json[\"name\"]}}\\nPurpose: {{$json[\"purpose\"]}}"
+      },
+      "name": "Generate Call Script (AI)",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://api.elevenlabs.io/v1/text-to-speech/VOICE_ID",
+        "jsonParameters": true,
+        "options": {},
+        "headerParametersJson": "{\n  \"xi-api-key\": \"ELEVENLABS_API_KEY\",\n  \"Content-Type\": \"application/json\"\n}",
+        "bodyParametersJson": "{\n  \"text\": \"={{$json}}\",\n  \"voice_settings\": {\n    \"stability\": 0.45,\n    \"similarity_boost\": 0.75\n  }\n}"
+      },
+      "name": "Generate Voice Audio (ElevenLabs)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [880, 300]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "https://api.voice-provider.com/v1/calls",
+        "jsonParameters": true,
+        "options": {},
+        "bodyParametersJson": "{\n  \"to\": \"={{$json.phone}}\",\n  \"audio\": \"ELEVENLABS_AUDIO_URL\"\n}"
+      },
+      "name": "Place Call (Voice Provider Demo)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [1110, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "return [{ json: { phone: $json.phone, status: \"Call Triggered\", agent: \"Voice AI\" } }];"
+      },
+      "name": "Log Call Activity",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1340, 300]
+    }
+  ],
+  "connections": {
+    "Call Trigger Webhook": {
+      "main": [[{ "node": "Parse Call Details", "type": "main", "index": 0 }]]
+    },
+    "Parse Call Details": {
+      "main": [[{ "node": "Generate Call Script (AI)", "type": "main", "index": 0 }]]
+    },
+    "Generate Call Script (AI)": {
+      "main": [[{ "node": "Generate Voice Audio (ElevenLabs)", "type": "main", "index": 0 }]]
+    },
+    "Generate Voice Audio (ElevenLabs)": {
+      "main": [[{ "node": "Place Call (Voice Provider Demo)", "type": "main", "index": 0 }]]
+    },
+    "Place Call (Voice Provider Demo)": {
+      "main": [[{ "node": "Log Call Activity", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false
+}
